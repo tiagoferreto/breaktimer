@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>breaktimer</title>
+  <meta name="description" content="Veja há quanto tempo você está sem comer.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f6f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1014" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="breaktimer">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main>
+    <div id="view-now">
+      <h1 class="sr-only">breaktimer</h1>
+      <aside id="install" class="card install" hidden>
+        <strong>Instale antes de começar a registrar</strong>
+        <p>No Safari, toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b>. O app instalado guarda os dados separados do Safari.</p>
+      </aside>
+
+      <section id="empty" class="empty" hidden>
+        <h2>Quando foi sua última refeição?</h2>
+        <p class="muted">Informe o horário e o contador de jejum começa daí.</p>
+        <button type="button" id="first-past" class="primary">Registrar última refeição</button>
+        <button type="button" id="first-start" class="plain">Estou comendo agora</button>
+      </section>
+
+      <div id="live" hidden>
+        <section class="hero">
+          <p id="state-label"></p>
+          <p id="elapsed" role="timer"></p>
+          <p id="seconds" aria-hidden="true"></p>
+          <p id="since" class="muted"></p>
+          <p id="last-note" class="note"></p>
+        </section>
+
+        <button type="button" id="toggle" class="primary"></button>
+        <button type="button" id="cancel-meal" class="plain" hidden>Foi engano, descartar</button>
+
+        <section class="card strip-card">
+          <h2>Refeições nas últimas 24h</h2>
+          <div id="strip" role="img"></div>
+          <div class="strip-labels"><span id="strip-start"></span><span>agora</span></div>
+        </section>
+        <dl class="tiles three">
+          <div><dt>Refeições hoje</dt><dd id="tile-today"></dd></div>
+          <div><dt>Jejum anterior</dt><dd id="tile-previous"></dd></div>
+          <div><dt>Média em 7 dias</dt><dd id="tile-average"></dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div id="view-history" hidden>
+      <header class="bar">
+        <h1>Histórico</h1>
+        <button type="button" id="add" class="chip">Adicionar</button>
+      </header>
+      <div id="history-list"></div>
+      <button type="button" id="export" class="secondary">Exportar dados (CSV)</button>
+      <p class="muted small">Os dados ficam só neste aparelho. Exporte de vez em quando para ter uma cópia.</p>
+    </div>
+
+    <div id="view-stats" hidden>
+      <header class="bar"><h1>Estatísticas</h1></header>
+      <div class="segmented" role="group" aria-label="Período">
+        <button type="button" data-period="7">7 dias</button>
+        <button type="button" data-period="30">30 dias</button>
+        <button type="button" data-period="90">90 dias</button>
+      </div>
+      <p id="stats-empty" class="muted" hidden>Sem refeições registradas neste período.</p>
+      <div id="stats-body">
+        <dl class="tiles">
+          <div><dt>Jejum médio</dt><dd id="s-average"></dd></div>
+          <div><dt>Maior jejum</dt><dd id="s-longest"></dd></div>
+          <div><dt>Refeições por dia</dt><dd id="s-meals"></dd></div>
+          <div><dt>Jejuns com menos de 2h</dt><dd id="s-short"></dd></div>
+        </dl>
+        <div id="charts"></div>
+      </div>
+    </div>
+  </main>
+
+  <nav aria-label="Principal">
+    <button type="button" data-view="now"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Agora</button>
+    <button type="button" data-view="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Histórico</button>
+    <button type="button" data-view="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Estatísticas</button>
+  </nav>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form" novalidate>
+      <h2 id="editor-title" tabindex="-1"></h2>
+      <p id="editor-sub" class="muted">Você voltou ao jejum. A nota é opcional.</p>
+      <label for="f-note">Notas</label>
+      <textarea id="f-note" rows="3" placeholder="Ex.: arroz, feijão e salada"></textarea>
+      <details id="times">
+        <summary>Horários</summary>
+        <div><label for="f-start">Início</label><input type="datetime-local" id="f-start"></div>
+        <div id="end-row"><label for="f-end">Fim</label><input type="datetime-local" id="f-end"></div>
+      </details>
+      <p id="editor-error" role="alert"></p>
+      <div class="actions">
+        <button type="button" id="editor-cancel" class="secondary"></button>
+        <button type="submit" class="primary">Salvar</button>
+      </div>
+      <button type="button" id="editor-resume" class="plain">Ainda estou comendo</button>
+      <button type="button" id="editor-delete" class="plain danger">Excluir refeição</button>
+    </form>
+  </dialog>
+</body>
+</html>
