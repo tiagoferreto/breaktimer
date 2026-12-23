@@ -1,5 +1,7 @@
 // Regras e cálculos puros (sem DOM), testáveis com `npm test`.
-// Uma refeição é { id, start, end, note }: horários em ms; end === null = em andamento.
+// Uma refeição é { id, start, end, note, goal? }: horários em ms; end === null = em andamento.
+// goal é a meta opcional do jejum que começa quando a refeição termina:
+// { type: 'duration', ms } ou { type: 'until', at }.
 // O jejum não é guardado: é sempre o intervalo entre o fim de uma refeição e o início da próxima.
 
 export const MIN = 60_000;
@@ -50,6 +52,23 @@ export function finishMeal(meals, now) {
   return meals.map((m) => (m.id === current.meal.id ? { ...m, end } : m));
 }
 
+// Momento em que a meta do jejum após esta refeição é atingida (null = sem meta).
+export function goalTarget(meal) {
+  if (!meal || meal.end === null) return null;
+  const { type, ms, at } = meal.goal ?? {};
+  const target = type === 'duration' ? meal.end + ms : type === 'until' ? at : NaN;
+  return Number.isFinite(target) && target > meal.end ? target : null;
+}
+
+// Próxima vez que o relógio marca "HH:MM" depois de `after`.
+export function nextClock(hhmm, after) {
+  if (!/^\d{2}:\d{2}/.test(hhmm)) return NaN;
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date(after);
+  const on = (offset) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset, h, m).getTime();
+  return on(0) > after ? on(0) : on(1);
+}
+
 // Valida uma refeição criada/editada. Retorna { meal } (possivelmente ajustada) ou { error }.
 // Os campos do formulário têm precisão de minuto e os registros por botão têm segundos;
 // por isso sobreposições menores que 1 minuto são encostadas no vizinho em vez de recusadas.
@@ -84,6 +103,7 @@ export function gaps(meals) {
     from: sorted[i].end,
     to: m.start,
     ms: m.start - sorted[i].end,
+    target: goalTarget(sorted[i]),
   }));
 }
 
@@ -145,14 +165,23 @@ const csvCell = (v) => (/[";\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v)
 
 // Separador ";" e BOM: é o que o Excel e o Numbers em português abrem direto, com acentos.
 export function toCsv(meals) {
-  const before = new Map(gaps(meals).map((g) => [g.mealId, g.ms]));
-  const rows = sortMeals(meals).map((m) => [
-    stamp(m.start),
-    m.end === null ? '' : stamp(m.end),
-    m.end === null ? '' : String(Math.round((m.end - m.start) / MIN)),
-    before.has(m.id) ? String(Math.round(before.get(m.id) / MIN)) : '',
-    m.note ?? '',
-  ]);
-  const header = ['inicio_refeicao', 'fim_refeicao', 'duracao_refeicao_min', 'jejum_anterior_min', 'notas'];
+  const before = new Map(gaps(meals).map((g) => [g.mealId, g]));
+  const rows = sortMeals(meals).map((m) => {
+    const gap = before.get(m.id);
+    const goal = gap?.target ?? null;
+    return [
+      stamp(m.start),
+      m.end === null ? '' : stamp(m.end),
+      m.end === null ? '' : String(Math.round((m.end - m.start) / MIN)),
+      gap ? String(Math.round(gap.ms / MIN)) : '',
+      m.note ?? '',
+      goal === null ? '' : String(Math.round((goal - gap.from) / MIN)),
+      goal === null ? '' : gap.to >= goal ? 'sim' : 'nao',
+    ];
+  });
+  const header = [
+    'inicio_refeicao', 'fim_refeicao', 'duracao_refeicao_min', 'jejum_anterior_min', 'notas',
+    'meta_jejum_anterior_min', 'meta_atingida',
+  ];
   return '\uFEFF' + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
 }

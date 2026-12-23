@@ -3,7 +3,7 @@
 App web instalável no iPhone que mostra há quanto tempo você está sem comer.
 Sem conta e sem servidor: os dados ficam somente no aparelho.
 
-- **Agora:** tempo de jejum e um botão para iniciar/encerrar a refeição. Ao encerrar, abre uma nota opcional.
+- **Agora:** tempo de jejum e um botão para iniciar/encerrar a refeição. Ao encerrar, abre uma nota e uma meta de jejum opcionais (por duração ou até uma hora). O timer fica verde quando a meta é atingida.
 - **Histórico:** corrigir, adicionar ou excluir refeições e exportar tudo em CSV.
 - **Estatísticas:** 7, 30 ou 90 dias.
 

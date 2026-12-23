@@ -1,5 +1,5 @@
 // Aumente VERSION a cada publicação: é o que faz os aparelhos baixarem a versão nova.
-const VERSION = '1';
+const VERSION = '2';
 const PREFIX = 'breaktimer-';
 const CACHE = PREFIX + VERSION;
 const FILES = [

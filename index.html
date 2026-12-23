@@ -40,6 +40,14 @@
           <p id="seconds" aria-hidden="true"></p>
           <p id="since" class="muted"></p>
           <p id="last-note" class="note"></p>
+          <div id="goal">
+            <div id="goal-progress">
+              <div id="goal-bar" role="progressbar" aria-label="Progresso da meta de jejum" aria-valuemin="0" aria-valuemax="100"><div id="goal-fill"></div></div>
+              <div class="goal-text"><span id="goal-left"></span><span id="goal-when" class="muted"></span></div>
+              <p id="goal-done"></p>
+            </div>
+            <button type="button" id="goal-edit"></button>
+          </div>
         </section>
 
         <button type="button" id="toggle" class="primary"></button>
@@ -97,9 +105,33 @@
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="editor-form" novalidate>
       <h2 id="editor-title" tabindex="-1"></h2>
-      <p id="editor-sub" class="muted">Você voltou ao jejum. A nota é opcional.</p>
-      <label for="f-note">Notas</label>
-      <textarea id="f-note" rows="3" placeholder="Ex.: arroz, feijão e salada"></textarea>
+      <p id="editor-sub" class="muted">Você voltou ao jejum. Nota e meta são opcionais.</p>
+      <div id="note-row">
+        <label for="f-note">Notas</label>
+        <textarea id="f-note" rows="3" placeholder="Ex.: arroz, feijão e salada"></textarea>
+      </div>
+      <div id="goal-row">
+        <p id="goal-title">Meta de jejum (opcional)</p>
+        <div class="segmented" role="group" aria-label="Meta de jejum">
+          <button type="button" data-goal="none">Sem meta</button>
+          <button type="button" data-goal="duration">Duração</button>
+          <button type="button" data-goal="until">Até a hora</button>
+        </div>
+        <div id="goal-duration">
+          <div class="chips" role="group" aria-label="Duração da meta">
+            <button type="button" data-preset="12">12h</button>
+            <button type="button" data-preset="14">14h</button>
+            <button type="button" data-preset="16">16h</button>
+            <button type="button" data-preset="other">Outra</button>
+          </div>
+          <div id="goal-other">
+            <div><label for="g-hours">Horas</label><input type="number" inputmode="numeric" id="g-hours" min="0" max="72"></div>
+            <div><label for="g-minutes">Minutos</label><input type="number" inputmode="numeric" id="g-minutes" min="0" max="59"></div>
+          </div>
+        </div>
+        <div id="goal-until"><label for="g-until">Jejum até</label><input type="time" id="g-until"></div>
+        <p id="goal-preview" aria-live="polite"></p>
+      </div>
       <details id="times">
         <summary>Horários</summary>
         <div><label for="f-start">Início</label><input type="datetime-local" id="f-start"></div>

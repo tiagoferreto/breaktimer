@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, MIN, checkMeal, finishMeal, formatDuration, gaps, startMeal, stats, status, toCsv } from '../js/core.js';
+import { HOUR, MIN, checkMeal, finishMeal, formatDuration, gaps, goalTarget, nextClock, startMeal, stats, status, toCsv } from '../js/core.js';
 
 const at = (d, h, m = 0, s = 0) => new Date(2026, 4, d, h, m, s).getTime();
 const meal = (id, start, end, note = '') => ({ id, start, end, note });
@@ -58,7 +58,24 @@ test('estatísticas por período', () => {
 
 test('exporta CSV com notas escapadas', () => {
   const csv = toCsv([meal('b', at(1, 16), null), meal('a', at(1, 12), at(1, 12, 30), 'pão; "queijo"\ncafé')]);
-  assert.equal(csv, '\uFEFFinicio_refeicao;fim_refeicao;duracao_refeicao_min;jejum_anterior_min;notas\r\n' +
-    '2026-05-01 12:00:00;2026-05-01 12:30:00;30;;"pão; ""queijo""\ncafé"\r\n' +
-    '2026-05-01 16:00:00;;;210;\r\n');
+  assert.equal(csv, '\uFEFFinicio_refeicao;fim_refeicao;duracao_refeicao_min;jejum_anterior_min;notas;meta_jejum_anterior_min;meta_atingida\r\n' +
+    '2026-05-01 12:00:00;2026-05-01 12:30:00;30;;"pão; ""queijo""\ncafé";;\r\n' +
+    '2026-05-01 16:00:00;;;210;;;\r\n');
+});
+
+test('meta de jejum por duração ou até uma hora', () => {
+  const a = { ...meal('a', at(1, 20), at(1, 20, 30)), goal: { type: 'duration', ms: 12 * HOUR } };
+  assert.equal(goalTarget(a), at(2, 8, 30));
+  assert.equal(goalTarget({ ...a, end: at(1, 21) }), at(2, 9));
+  assert.equal(goalTarget({ ...a, goal: { type: 'until', at: at(2, 10) } }), at(2, 10));
+  assert.equal(goalTarget({ ...a, goal: undefined }), null);
+  assert.equal(goalTarget({ ...a, end: null }), null);
+  assert.equal(goalTarget({ ...a, goal: { type: 'until', at: at(1, 10) } }), null);
+  assert.equal(nextClock('10:00', at(1, 20)), at(2, 10));
+  assert.equal(nextClock('22:00', at(1, 20)), at(1, 22));
+  assert.ok(Number.isNaN(nextClock('', at(1, 20))));
+
+  const row = (start) => toCsv([a, meal('b', start, null)]).split('\r\n')[2];
+  assert.match(row(at(2, 8, 30)), /;720;;720;sim$/);
+  assert.match(row(at(2, 8)), /;690;;720;nao$/);
 });

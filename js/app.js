@@ -1,5 +1,6 @@
 import {
-  HOUR, MIN, checkMeal, finishMeal, formatDuration, gaps, sortMeals, startMeal, stats, status, toCsv,
+  HOUR, MIN, checkMeal, finishMeal, formatDuration, gaps, goalTarget, nextClock, sortMeals, startMeal, stats, status,
+  toCsv,
 } from './core.js';
 import { chartCard, scale } from './charts.js';
 import { h } from './dom.js';
@@ -23,10 +24,10 @@ const longDate = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
 
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 function dayName(ts) {
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (sameDay(ts, Date.now())) return 'hoje';
-  if (sameDay(ts, yesterday)) return 'ontem';
+  const fromToday = (n) => new Date().setDate(new Date().getDate() + n);
+  if (sameDay(ts, fromToday(0))) return 'hoje';
+  if (sameDay(ts, fromToday(-1))) return 'ontem';
+  if (sameDay(ts, fromToday(1))) return 'amanhã';
   return longDate(ts);
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -95,6 +96,31 @@ function tick() {
   parts.push([hours ? String(Math.floor(total / 60) % 60).padStart(2, '0') : Math.floor(total / 60), 'min']);
   $('elapsed').replaceChildren(...parts.map(([n, unit]) => h('span', {}, String(n), h('small', {}, unit))));
   $('seconds').textContent = `${String(total % 60).padStart(2, '0')}s`;
+  renderGoal(st);
+}
+
+const whenText = (ts) => `${sameDay(ts, Date.now()) ? '' : `${dayName(ts)} `}às ${time(ts)}`;
+
+function renderGoal(st) {
+  const now = Date.now();
+  const target = st.state === 'fasting' ? goalTarget(st.meal) : null;
+  const reached = target !== null && now >= target;
+  $('live').classList.toggle('goal-reached', reached);
+  $('goal').hidden = st.state !== 'fasting';
+  $('goal-progress').hidden = target === null;
+  $('goal-edit').textContent = target === null ? 'Definir meta' : 'Alterar meta';
+  if (target === null) return;
+
+  const percent = Math.min(100, Math.max(0, ((now - st.since) / (target - st.since)) * 100));
+  $('goal-fill').style.width = `${percent}%`;
+  $('goal-bar').setAttribute('aria-valuenow', Math.floor(percent));
+  const length = st.meal.goal.type === 'duration' ? formatDuration(st.meal.goal.ms) : null;
+  $('goal-left').hidden = $('goal-when').hidden = reached;
+  $('goal-done').hidden = !reached;
+  // Arredonda para cima: "Faltam 0min" nunca aparece antes da hora.
+  $('goal-left').replaceChildren('Faltam ', h('strong', {}, formatDuration(target - now + MIN - 1)));
+  $('goal-when').textContent = `Meta: ${length ? `${length}, ` : ''}${whenText(target)}`;
+  $('goal-done').textContent = `✓ Meta ${length ? `de ${length} ` : ''}atingida ${whenText(target)}`;
 }
 
 $('toggle').addEventListener('click', () => {
@@ -111,6 +137,7 @@ $('cancel-meal').addEventListener('click', () => {
     commit(meals.filter((m) => m.id !== st.meal.id));
   }
 });
+$('goal-edit').addEventListener('click', () => openEditor(status(meals).meal, 'goal'));
 $('first-start').addEventListener('click', () => commit(startMeal(meals, Date.now(), newId())));
 $('first-past').addEventListener('click', () => openEditor(null, 'add'));
 
@@ -128,7 +155,9 @@ function openEditor(meal, mode) {
   const now = Date.now();
   editing = { meal: meal ?? { id: newId(), start: now - 30 * MIN, end: now, note: '' }, mode };
   const m = editing.meal;
-  $('editor-title').textContent = { finish: 'O que você comeu?', add: 'Adicionar refeição', edit: 'Editar refeição' }[mode];
+  $('editor-title').textContent = {
+    finish: 'O que você comeu?', add: 'Adicionar refeição', edit: 'Editar refeição', goal: 'Meta de jejum',
+  }[mode];
   $('editor-sub').hidden = mode !== 'finish';
   $('f-note').value = m.note;
   $('f-start').value = toField(m.start);
@@ -136,6 +165,10 @@ function openEditor(meal, mode) {
   $('f-start').max = $('f-end').max = toField(now);
   $('end-row').hidden = m.end === null;
   $('times').open = mode !== 'finish';
+  $('times').hidden = $('note-row').hidden = mode === 'goal';
+  $('goal-row').hidden = mode !== 'finish' && mode !== 'goal';
+  $('goal-title').hidden = mode === 'goal';
+  setGoalForm(m.goal, now);
   $('editor-error').textContent = '';
   $('editor-cancel').textContent = mode === 'finish' ? 'Pular' : 'Cancelar';
   $('editor-resume').hidden = mode !== 'finish';
@@ -145,18 +178,95 @@ function openEditor(meal, mode) {
   $(mode === 'finish' ? 'f-note' : 'editor-title').focus();
 }
 
-$('editor-form').addEventListener('submit', (e) => {
-  e.preventDefault();
+// O que está preenchido no formulário, ainda sem validar.
+function readMeal() {
   const m = editing.meal;
   // Só troca o horário se o campo mudou, para não perder os segundos do registro original.
   const read = (field, original) =>
     (original !== null && field.value === toField(original) ? original : fromField(field.value));
-  const candidate = {
+  return {
     ...m,
     start: read($('f-start'), m.start),
     end: m.end === null ? null : read($('f-end'), m.end),
     note: $('f-note').value.trim(),
   };
+}
+
+/* Meta (opcional) do jejum que começa ao fim da refeição */
+
+const PRESETS = [12, 14, 16];
+const MAX_GOAL = 72 * HOUR;
+let goalForm = { kind: 'none', preset: PRESETS[0] };
+
+function setGoalForm(goal, now) {
+  const ms = goal?.type === 'duration' ? goal.ms : PRESETS[0] * HOUR;
+  goalForm = {
+    kind: goal?.type ?? 'none',
+    preset: PRESETS.includes(ms / HOUR) ? ms / HOUR : 'other',
+    original: goal,
+  };
+  $('g-hours').value = Math.floor(ms / HOUR);
+  $('g-minutes').value = Math.round((ms % HOUR) / MIN);
+  // Sugestão para "Até a hora": a hora cheia mais próxima de 12h a partir de agora.
+  $('g-until').value = toField(goal?.type === 'until' ? goal.at : Math.round((now + 12 * HOUR) / HOUR) * HOUR).slice(11);
+  renderGoalForm();
+}
+
+function readGoal(now) {
+  if (goalForm.kind === 'none') return {};
+  if (goalForm.kind === 'until') {
+    const { original } = goalForm;
+    // Sem mudança no campo, mantém o dia original em vez de saltar para o próximo.
+    if (original?.type === 'until' && toField(original.at).slice(11) === $('g-until').value) return { goal: original };
+    const at = nextClock($('g-until').value, now);
+    return Number.isFinite(at) ? { goal: { type: 'until', at } } : { error: 'Informe a hora da meta.' };
+  }
+  const ms = goalForm.preset === 'other'
+    ? Number($('g-hours').value) * HOUR + Number($('g-minutes').value) * MIN
+    : goalForm.preset * HOUR;
+  if (!(ms >= MIN && ms <= MAX_GOAL)) return { error: 'A meta precisa ter entre 1 minuto e 72 horas.' };
+  return { goal: { type: 'duration', ms: Math.round(ms / MIN) * MIN } };
+}
+
+function renderGoalForm() {
+  const { kind, preset } = goalForm;
+  document.querySelectorAll('[data-goal]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.goal === kind)));
+  document.querySelectorAll('[data-preset]').forEach((b) =>
+    b.setAttribute('aria-pressed', String(b.dataset.preset === String(preset))));
+  $('goal-duration').hidden = kind !== 'duration';
+  $('goal-other').hidden = preset !== 'other';
+  $('goal-until').hidden = kind !== 'until';
+
+  const { goal } = readGoal(Date.now());
+  const { end } = readMeal();
+  const target = goal && Number.isFinite(end) ? goalTarget({ end, goal }) : null;
+  $('goal-preview').textContent = target === null ? ''
+    : kind === 'until' ? `${dayName(target)}, com ${formatDuration(target - end)} de jejum`
+      : `${target > Date.now() ? 'Termina' : 'Já atingida'} ${dayName(target)} às ${time(target)}`;
+}
+
+document.querySelectorAll('[data-goal]').forEach((b) => b.addEventListener('click', () => {
+  goalForm.kind = b.dataset.goal;
+  renderGoalForm();
+}));
+document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+  goalForm.preset = b.dataset.preset === 'other' ? 'other' : Number(b.dataset.preset);
+  renderGoalForm();
+}));
+for (const id of ['g-hours', 'g-minutes', 'g-until', 'f-end']) $(id).addEventListener('input', renderGoalForm);
+
+$('editor-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const candidate = readMeal();
+  if (editing.mode === 'finish' || editing.mode === 'goal') {
+    const { goal, error } = readGoal(Date.now());
+    if (error) {
+      $('editor-error').textContent = error;
+      return;
+    }
+    if (goal) candidate.goal = goal;
+    else delete candidate.goal;
+  }
   const { meal, error } = checkMeal(meals, candidate, Date.now());
   if (error) {
     $('times').open = true;
